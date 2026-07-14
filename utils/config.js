@@ -6,7 +6,20 @@
  * file that should need editing.
  */
 
+const path = require('path');
+
 module.exports = {
+  // The reference deck itself, used as a literal pptx-automizer template so
+  // every position/size/gradient/line the reference has is reproduced
+  // exactly - see backend/services/templatePptService.js. Its 32 grid-slot
+  // shapes were renamed to ItemImage{1-8}/ItemName{1-8}/ItemSpecs{1-8}/
+  // ItemPrice{1-8} (top-left to bottom-right) so they can be addressed by
+  // slot; title-slide shapes kept their original addressable names
+  // ("Title 1", "Subtitle 2", "Date Placeholder 4").
+  TEMPLATE_PATH: path.join(__dirname, '..', 'templates', 'catalogue-template.pptx'),
+  NO_PHOTO_PLACEHOLDER_PATH: path.join(__dirname, '..', 'assets', 'no-photo-placeholder.jpeg'),
+
+
   // Grid layout of the catalogue slide (4 columns x 2 rows, matches reference)
   GRID_COLS: 4,
   GRID_ROWS: 2,

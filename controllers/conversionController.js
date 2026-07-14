@@ -4,15 +4,10 @@ const { mapExcelToSlides } = require('../services/mappingService');
 const { resolveStyleImages } = require('../services/imageService');
 const { extractEmbeddedImages, mapImagesToStyles } = require('../services/excelImageService');
 const { convertXlsToXlsxIfPossible } = require('../services/xlsConversionService');
-const {
-  createPresentation,
-  createTitleSlide,
-  createContentSlides,
-  addTables,
-  exportPresentation,
-} = require('../services/pptService');
+const { resolveQualityLines } = require('../services/qualityService');
+const { generateCatalogueFromTemplate } = require('../services/templatePptService');
 const { OUTPUTS_DIR, safeDelete, safeDeleteDir, buildOutputFilename, expandImageUploads } = require('../utils/fileUtils');
-const { deriveTitleFromFilename, buildUploadedImageMap, sanitizeHexColor } = require('../utils/textUtils');
+const { deriveTitleFromFilename, buildUploadedImageMap } = require('../utils/textUtils');
 
 /**
  * Extracts every embedded photo from the uploaded workbook, converting a
@@ -119,28 +114,20 @@ async function convert(req, res, next) {
 
     const title = (req.body.title || '').trim() || deriveTitleFromFilename(excelFile.originalname) || 'Color Selections';
     const customer = (req.body.customer || '').trim() || analysis.buyer || '';
-    const colors = {
-      gradientStart: sanitizeHexColor(req.body.bgColor, null) || undefined,
-      gradientEnd: sanitizeHexColor(req.body.accentColor, null) || undefined,
-      panel: sanitizeHexColor(req.body.panelColor, null) || undefined,
-    };
+
+    const qualityMap = await resolveQualityLines(customer, analysis.styles.map((s) => s.qualityCode));
 
     const slidePlan = mapExcelToSlides(analysis, {
       title,
       customer,
       date: analysis.date,
       resolvedImages,
-      colors,
+      qualityMap,
     });
-
-    const pres = createPresentation();
-    createTitleSlide(pres, slidePlan.titleSlide);
-    createContentSlides(pres, slidePlan.contentSlides);
-    addTables(pres, slidePlan.contentSlides.flat());
 
     const outputFilename = buildOutputFilename(title);
     outputPath = path.join(OUTPUTS_DIR, outputFilename);
-    await exportPresentation(pres, outputPath);
+    await generateCatalogueFromTemplate(slidePlan, outputPath);
 
     return res.json({
       filename: outputFilename,

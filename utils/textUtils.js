@@ -84,24 +84,6 @@ function buildUploadedImageMap(imageFiles) {
   return map;
 }
 
-/** Validates a color as a 6-digit hex string (no '#'); returns the fallback if invalid/absent. */
-function sanitizeHexColor(value, fallback) {
-  if (typeof value === 'string' && /^#?[0-9A-Fa-f]{6}$/.test(value.trim())) {
-    return value.trim().replace('#', '').toUpperCase();
-  }
-  return fallback;
-}
-
-/** Picks white or near-black text for readable contrast against a given 6-digit hex background. */
-function getContrastingTextColor(hexColor) {
-  const hex = String(hexColor).replace('#', '');
-  const r = parseInt(hex.slice(0, 2), 16) / 255;
-  const g = parseInt(hex.slice(2, 4), 16) / 255;
-  const b = parseInt(hex.slice(4, 6), 16) / 255;
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return luminance > 0.55 ? '1A1A1A' : 'FFFFFF';
-}
-
 module.exports = {
   normalizeLabel,
   labelMatches,
@@ -112,6 +94,4 @@ module.exports = {
   deriveTitleFromFilename,
   sanitizeFilename,
   buildUploadedImageMap,
-  sanitizeHexColor,
-  getContrastingTextColor,
 };

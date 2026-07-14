@@ -12,16 +12,21 @@ function chunk(array, size) {
 
 /**
  * Converts one raw Excel style block into the flat shape the PPT layer
- * consumes. Presence of `qualityLine` is intentionally driven only by real
- * data (an optional `diamondQuality` column, if the workbook has one) - we
- * never fabricate a grading that isn't in the source file.
+ * consumes. `qualityLine` (rendered directly below the Metal/CTW line) is
+ * resolved with this priority, and is omitted entirely rather than
+ * fabricated if neither source has it:
+ *   1. An explicit "Diamond Quality" column in the workbook, if present.
+ *   2. The `quality_master` MongoDB lookup by (customer, Qlty code) -
+ *      see qualityService.resolveQualityLines and
+ *      backend/db/create-quality-master.mongosh.js.
  */
-function buildSlideItem(style, resolvedImages) {
+function buildSlideItem(style, resolvedImages, qualityMap) {
+  const dbQualityLine = style.qualityCode ? qualityMap.get(String(style.qualityCode).trim()) : null;
   return {
     styleNo: style.styleNo,
     metal: style.metal || '',
     ctw: style.ctw !== null && style.ctw !== undefined ? String(style.ctw) : '',
-    qualityLine: style.diamondQuality ? String(style.diamondQuality) : null,
+    qualityLine: style.diamondQuality ? String(style.diamondQuality) : (dbQualityLine || null),
     gemstoneText: joinStoneDescriptions(style.stoneDescriptions),
     spDisplay: formatCurrency(style.spPrice),
     retailDisplay: formatCurrency(style.retailPrice),
@@ -35,11 +40,11 @@ function buildSlideItem(style, resolvedImages) {
  * the styles appeared in the workbook. `resolvedImages` is a
  * Map<styleNo, localFilePath> built by imageService.resolveStyleImages
  * (uploaded override, else the photo embedded in the workbook itself, else
- * absent -> placeholder). `colors` optionally overrides the title slide's
- * background/accent/panel.
+ * absent -> placeholder). `qualityMap` is a Map<kbsQltyCode,
+ * internationalQuality> built by qualityService.resolveQualityLines.
  */
-function mapExcelToSlides(analysis, { title, customer, date, resolvedImages = new Map(), colors = null } = {}) {
-  const items = analysis.styles.map((style) => buildSlideItem(style, resolvedImages));
+function mapExcelToSlides(analysis, { title, customer, date, resolvedImages = new Map(), qualityMap = new Map() } = {}) {
+  const items = analysis.styles.map((style) => buildSlideItem(style, resolvedImages, qualityMap));
   const contentSlides = chunk(items, config.ITEMS_PER_SLIDE);
 
   return {
@@ -47,7 +52,6 @@ function mapExcelToSlides(analysis, { title, customer, date, resolvedImages = ne
       title: title || 'Color Selections',
       customer: customer || analysis.buyer || '',
       date: date || analysis.date || null,
-      colors,
     },
     contentSlides,
     itemCount: items.length,
