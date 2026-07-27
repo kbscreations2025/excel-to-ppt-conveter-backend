@@ -66,6 +66,7 @@ const rows = [
   { customer: 'HELZBERG', kbsQlty: 'A44', internationalQuality: 'HI-I2I3' },
   { customer: 'HELZBERG', kbsQlty: 'A44/A97', internationalQuality: 'HI-I2I3' },
   { customer: 'HELZBERG', kbsQlty: 'A44/SC4', internationalQuality: 'HI-I2I3 Single Cut' },
+  { customer: 'HELZBERG', kbsQlty: 'I-I2', internationalQuality: 'HI-I2I3 Single Cut' },
   { customer: 'JARED', kbsQlty: 'I-I2', internationalQuality: 'I-I2' },
   { customer: 'JARED', kbsQlty: 'I-I2 SC', internationalQuality: 'I-I2 Single Cut' },
   { customer: 'RIDDLES', kbsQlty: 'SC3', internationalQuality: 'HI-I2 Single Cut' },

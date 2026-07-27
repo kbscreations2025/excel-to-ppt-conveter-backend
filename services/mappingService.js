@@ -36,16 +36,21 @@ function buildSlideItem(style, resolvedImages, qualityMap) {
 
 /**
  * Builds the full slide plan: a title slide description plus one array of
- * up to ITEMS_PER_SLIDE items per catalogue grid slide, in the same order
+ * up to `itemsPerSlide` items per catalogue grid slide, in the same order
  * the styles appeared in the workbook. `resolvedImages` is a
  * Map<styleNo, localFilePath> built by imageService.resolveStyleImages
  * (uploaded override, else the photo embedded in the workbook itself, else
  * absent -> placeholder). `qualityMap` is a Map<kbsQltyCode,
  * internationalQuality> built by qualityService.resolveQualityLines.
+ * `itemsPerSlide` defaults to the reference deck's fixed 4x2 grid size; a
+ * caller requesting a custom items-per-row layout passes a different value
+ * here so pagination matches (see templatePptService.generateCatalogueWithCustomGrid).
  */
-function mapExcelToSlides(analysis, { title, customer, date, resolvedImages = new Map(), qualityMap = new Map() } = {}) {
+function mapExcelToSlides(analysis, {
+  title, customer, date, resolvedImages = new Map(), qualityMap = new Map(), itemsPerSlide = config.ITEMS_PER_SLIDE,
+} = {}) {
   const items = analysis.styles.map((style) => buildSlideItem(style, resolvedImages, qualityMap));
-  const contentSlides = chunk(items, config.ITEMS_PER_SLIDE);
+  const contentSlides = chunk(items, itemsPerSlide);
 
   return {
     titleSlide: {

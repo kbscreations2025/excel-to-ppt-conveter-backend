@@ -5,6 +5,7 @@ const morgan = require('morgan');
 const { ensureDirs } = require('./utils/fileUtils');
 const { errorHandler } = require('./utils/errorHandler');
 const conversionRoutes = require('./routes/conversionRoutes');
+const costingRoutes = require('./routes/costingRoutes');
 
 ensureDirs();
 
@@ -21,6 +22,7 @@ app.use(express.json());
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 app.use('/api', conversionRoutes);
+app.use('/api/costing', costingRoutes);
 
 app.use(errorHandler);
 

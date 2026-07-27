@@ -5,9 +5,24 @@ const { resolveStyleImages } = require('../services/imageService');
 const { extractEmbeddedImages, mapImagesToStyles } = require('../services/excelImageService');
 const { convertXlsToXlsxIfPossible } = require('../services/xlsConversionService');
 const { resolveQualityLines } = require('../services/qualityService');
-const { generateCatalogueFromTemplate } = require('../services/templatePptService');
+const { generateCatalogueFromTemplate, generateCatalogueWithCustomGrid } = require('../services/templatePptService');
 const { OUTPUTS_DIR, safeDelete, safeDeleteDir, buildOutputFilename, expandImageUploads } = require('../utils/fileUtils');
 const { deriveTitleFromFilename, buildUploadedImageMap } = require('../utils/textUtils');
+const config = require('../utils/config');
+
+const MAX_ITEMS_PER_ROW = 10;
+
+/**
+ * Parses the optional "itemsPerRow" form field. Returns null for
+ * unset/invalid input (including the default of 4) so callers can treat
+ * null as "use the exact reference-deck layout, unchanged" - only an
+ * explicit, valid, non-default value switches to the computed grid layout.
+ */
+function parseItemsPerRow(rawValue) {
+  const parsed = parseInt(rawValue, 10);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_ITEMS_PER_ROW) return null;
+  return parsed === config.GRID_COLS ? null : parsed;
+}
 
 /**
  * Extracts every embedded photo from the uploaded workbook, converting a
@@ -114,6 +129,7 @@ async function convert(req, res, next) {
 
     const title = (req.body.title || '').trim() || deriveTitleFromFilename(excelFile.originalname) || 'Color Selections';
     const customer = (req.body.customer || '').trim() || analysis.buyer || '';
+    const itemsPerRow = parseItemsPerRow(req.body.itemsPerRow);
 
     const qualityMap = await resolveQualityLines(customer, analysis.styles.map((s) => s.qualityCode));
 
@@ -123,11 +139,16 @@ async function convert(req, res, next) {
       date: analysis.date,
       resolvedImages,
       qualityMap,
+      itemsPerSlide: itemsPerRow ? itemsPerRow * config.GRID_ROWS : config.ITEMS_PER_SLIDE,
     });
 
     const outputFilename = buildOutputFilename(title);
     outputPath = path.join(OUTPUTS_DIR, outputFilename);
-    await generateCatalogueFromTemplate(slidePlan, outputPath);
+    if (itemsPerRow) {
+      await generateCatalogueWithCustomGrid(slidePlan, outputPath, itemsPerRow);
+    } else {
+      await generateCatalogueFromTemplate(slidePlan, outputPath);
+    }
 
     return res.json({
       filename: outputFilename,

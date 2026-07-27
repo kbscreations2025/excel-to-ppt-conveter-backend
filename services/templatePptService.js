@@ -180,4 +180,207 @@ async function generateCatalogueFromTemplate(slidePlan, outputPath) {
   return outputPath;
 }
 
-module.exports = { generateCatalogueFromTemplate };
+// --- Custom items-per-row layout -------------------------------------------
+//
+// The reference template's grid slide physically has 4 pre-positioned/sized
+// slots cloned exactly (see generateCatalogueFromTemplate above) - a
+// different column count can't reuse those fixed slots, so a user-requested
+// custom items-per-row layout instead computes a fresh grid from scratch
+// (pptxgenjs, merged into the templated deck the same way the Cost Summary
+// slide already is above), reusing the same brand colors/fonts/margins for a
+// consistent look. The title slide and Cost Summary slide are still exact
+// template clones either way; only the grid slides differ.
+
+const REFERENCE_CELL_WIDTH_IN = (config.GRID_RIGHT_IN - config.GRID_LEFT_IN) / config.GRID_COLS;
+
+// Offsets from a row's top (config.GRID_TOP_IN + row * config.GRID_ROW_PITCH_IN)
+// to the item-name text top and to the price line's bottom, measured from
+// the reference deck's own textbox positions (name boxes start ~1.3in below
+// their row's image top; price boxes bottom out ~2.9in below it).
+const CELL_IMAGE_HEIGHT_IN = 1.2;
+const CELL_TEXT_TOP_OFFSET_IN = 1.3;
+const CELL_TEXT_BOTTOM_OFFSET_IN = 2.9;
+
+/** Same character-count scaling as computeSpecsFontSize, but baseline-adjusted for a non-default cell width. */
+function computeCustomGridSpecsFontSize(lines, hasQualityLine, cellWidthIn) {
+  const totalChars = lines.reduce((sum, line) => sum + line.length, 0)
+    + (hasQualityLine ? QUALITY_LINE_HEIGHT_PENALTY_CHARS : 0);
+  const effectiveBaseline = SPECS_BASELINE_CHARS * (cellWidthIn / REFERENCE_CELL_WIDTH_IN);
+  if (totalChars <= effectiveBaseline) return SPECS_BASE_FONT_PT;
+  const scaled = SPECS_BASE_FONT_PT * (effectiveBaseline / totalChars);
+  return Math.max(SPECS_MIN_FONT_PT, Math.round(scaled * 2) / 2);
+}
+
+/** Product photo, or a labeled placeholder box when no image was matched - same visual language as the template path. */
+function addCustomGridImage(slide, item, box) {
+  if (item.imagePath && fs.existsSync(item.imagePath)) {
+    slide.addImage({
+      path: item.imagePath,
+      x: box.x, y: box.y, w: box.w, h: box.h,
+      sizing: { type: 'contain', w: box.w, h: box.h },
+    });
+    return;
+  }
+
+  slide.addShape('roundRect', {
+    x: box.x, y: box.y, w: box.w, h: box.h,
+    fill: { color: COLORS.PLACEHOLDER_BG },
+    line: { color: COLORS.PLACEHOLDER_BORDER, width: 1, dashType: 'dash' },
+    rectRadius: 0.06,
+  });
+  slide.addText(`Image not provided\n${item.styleNo || ''}`, {
+    x: box.x, y: box.y, w: box.w, h: box.h,
+    fontFace: FONTS.BODY, fontSize: 9, color: COLORS.PLACEHOLDER_TEXT, align: 'center', valign: 'middle',
+  });
+}
+
+/** Item name / specs / price text block for one custom-grid cell. */
+function addCustomGridItemInfo(slide, item, cell) {
+  const lines = [`Metal ${item.metal} | CTW ${item.ctw}`.trim()];
+  if (item.qualityLine) lines.push(item.qualityLine);
+  if (item.gemstoneText) lines.push(`Gemstone Details :- ${item.gemstoneText}`);
+  const specsFontPt = computeCustomGridSpecsFontSize(lines, Boolean(item.qualityLine), cell.w);
+
+  slide.addText(`ITEM:- ${item.styleNo}`, {
+    x: cell.x, y: cell.textTop, w: cell.w, h: 0.28,
+    fontFace: FONTS.BODY, fontSize: 10.5, color: COLORS.BODY_TEXT, align: 'left',
+  });
+
+  slide.addText(lines.join('\n'), {
+    x: cell.x, y: cell.textTop + 0.3, w: cell.w, h: 0.85,
+    fontFace: FONTS.BODY, fontSize: specsFontPt, color: COLORS.BODY_TEXT,
+    align: 'left', valign: 'top', lineSpacingMultiple: 1.15,
+  });
+
+  slide.addText(
+    [
+      { text: `SP: $ ${item.spDisplay}    `, options: { color: COLORS.PRICE_TEXT } },
+      { text: `RETAIL:$ ${item.retailDisplay}`, options: { color: COLORS.PRICE_TEXT } },
+    ],
+    { x: cell.x, y: cell.textBottom - 0.34, w: cell.w, h: 0.34, fontFace: FONTS.PRICE, fontSize: 10.5, italic: true, align: 'left' }
+  );
+}
+
+/** Grid divider lines framing the text block under each populated row, generalized for an arbitrary column count. */
+function drawCustomGridLines(slide, colCount, rowsUsed) {
+  for (let row = 0; row < rowsUsed; row += 1) {
+    const rowTop = config.GRID_TOP_IN + row * config.GRID_ROW_PITCH_IN;
+    const textTop = rowTop + CELL_TEXT_TOP_OFFSET_IN;
+    const textBottom = rowTop + CELL_TEXT_BOTTOM_OFFSET_IN;
+
+    slide.addShape('line', {
+      x: config.GRID_LEFT_IN, y: textTop, w: config.GRID_RIGHT_IN - config.GRID_LEFT_IN, h: 0,
+      line: { color: COLORS.GRID_LINE, width: 0.75 },
+    });
+    slide.addShape('line', {
+      x: config.GRID_LEFT_IN, y: textBottom, w: config.GRID_RIGHT_IN - config.GRID_LEFT_IN, h: 0,
+      line: { color: COLORS.GRID_LINE, width: 0.75 },
+    });
+    for (let col = 1; col < colCount; col += 1) {
+      const colX = config.GRID_LEFT_IN + col * ((config.GRID_RIGHT_IN - config.GRID_LEFT_IN) / colCount);
+      slide.addShape('line', {
+        x: colX, y: textTop, w: 0, h: textBottom - textTop,
+        line: { color: COLORS.GRID_LINE, width: 0.75 },
+      });
+    }
+  }
+}
+
+/** Footer disclaimer, company name, and page indicator - same text/positioning language as the template path's grid slides. */
+function addCustomGridFooter(slide, pageIndex, totalPages) {
+  slide.addText(config.DISCLAIMER_TEXT, {
+    x: config.GRID_LEFT_IN, y: config.GRID_BOTTOM_IN + 0.05, w: config.GRID_RIGHT_IN - config.GRID_LEFT_IN, h: 0.3,
+    fontFace: FONTS.BODY, fontSize: 11, italic: true, color: COLORS.DISCLAIMER_TEXT, align: 'center',
+  });
+  slide.addText(config.COMPANY_FOOTER, {
+    x: config.GRID_LEFT_IN, y: config.SLIDE_HEIGHT_IN - 0.32, w: 3, h: 0.28,
+    fontFace: FONTS.PRICE, fontSize: 9, italic: true, color: COLORS.BODY_TEXT,
+  });
+  slide.addText(`Page ${pageIndex + 1} of ${totalPages}`, {
+    x: config.GRID_RIGHT_IN - 2, y: config.SLIDE_HEIGHT_IN - 0.32, w: 2, h: 0.28,
+    fontFace: FONTS.BODY, fontSize: 9, color: COLORS.BODY_TEXT, align: 'right',
+  });
+}
+
+/**
+ * Builds one custom-grid catalogue slide (up to `colCount` * GRID_ROWS
+ * items) as a standalone in-memory pptx, the same technique
+ * buildSummarySlideBuffer already uses to merge from-scratch content into
+ * the template-based deck.
+ */
+async function buildCustomGridSlideBuffer(items, colCount, pageIndex, totalPages) {
+  const pres = new pptxgen();
+  pres.defineLayout({ name: 'CATALOGUE', width: config.SLIDE_WIDTH_IN, height: config.SLIDE_HEIGHT_IN });
+  pres.layout = 'CATALOGUE';
+
+  const slide = pres.addSlide();
+  slide.background = { color: COLORS.WHITE };
+
+  const cellW = (config.GRID_RIGHT_IN - config.GRID_LEFT_IN) / colCount;
+  const rowsUsed = Math.min(config.GRID_ROWS, Math.ceil(items.length / colCount));
+
+  items.forEach((item, idx) => {
+    const col = idx % colCount;
+    const row = Math.floor(idx / colCount);
+    const cellX = config.GRID_LEFT_IN + col * cellW;
+    const cellY = config.GRID_TOP_IN + row * config.GRID_ROW_PITCH_IN;
+
+    addCustomGridImage(slide, item, { x: cellX + 0.15, y: cellY + 0.05, w: cellW - 0.3, h: CELL_IMAGE_HEIGHT_IN });
+    addCustomGridItemInfo(slide, item, {
+      x: cellX + 0.1, w: cellW - 0.2, textTop: cellY + CELL_TEXT_TOP_OFFSET_IN, textBottom: cellY + CELL_TEXT_BOTTOM_OFFSET_IN,
+    });
+  });
+
+  drawCustomGridLines(slide, colCount, rowsUsed);
+  addCustomGridFooter(slide, pageIndex, totalPages);
+
+  const buf = await pres.write({ outputType: 'nodebuffer' });
+  return Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
+}
+
+/**
+ * Alternate to generateCatalogueFromTemplate for when the user requests a
+ * custom number of styles per row instead of the reference deck's fixed 4.
+ * The title slide and Cost Summary slide are still exact template clones;
+ * only the grid slides are computed (see the block comment above).
+ */
+async function generateCatalogueWithCustomGrid(slidePlan, outputPath, itemsPerRow) {
+  const automizer = new Automizer({
+    templateDir: path.dirname(config.TEMPLATE_PATH),
+    outputDir: path.dirname(outputPath),
+    removeExistingSlides: true,
+  });
+
+  const templateFile = path.basename(config.TEMPLATE_PATH);
+  const pres = automizer.loadRoot(templateFile).load(templateFile, 'template');
+
+  const { title, customer, date } = slidePlan.titleSlide;
+  pres.addSlide('template', 1, (slide) => {
+    slide.modifyElement('Title 1', [ModifyTextHelper.setText(title)]);
+    slide.modifyElement('Subtitle 2', [ModifyTextHelper.setText(`Customer: ${customer}`)]);
+    if (date) {
+      slide.modifyElement('Date Placeholder 4', [ModifyTextHelper.setText(formatDisplayDate(date))]);
+    }
+  });
+
+  const totalPages = slidePlan.contentSlides.length;
+  for (let pageIndex = 0; pageIndex < totalPages; pageIndex += 1) {
+    const chunkItems = slidePlan.contentSlides[pageIndex];
+    const buffer = await buildCustomGridSlideBuffer(chunkItems, itemsPerRow, pageIndex, totalPages);
+    const label = `grid-${pageIndex}`;
+    pres.load(buffer, label);
+    pres.addSlide(label, 1, (slide) => slide.useSlideLayout('Blank'));
+  }
+
+  const allItems = slidePlan.contentSlides.flat();
+  const summaryBuffer = await buildSummarySlideBuffer(allItems);
+  pres.load(summaryBuffer, 'summary');
+  pres.addSlide('summary', 1, (slide) => {
+    slide.useSlideLayout('Blank');
+  });
+
+  await pres.write(path.basename(outputPath));
+  return outputPath;
+}
+
+module.exports = { generateCatalogueFromTemplate, generateCatalogueWithCustomGrid };

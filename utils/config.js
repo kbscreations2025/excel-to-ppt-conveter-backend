@@ -30,11 +30,24 @@ module.exports = {
   SLIDE_WIDTH_IN: 13.333,
   SLIDE_HEIGHT_IN: 7.5,
 
-  // Grid drawing area (inches) - leaves margin for header space / footer disclaimer
-  GRID_TOP_IN: 1.6,
-  GRID_BOTTOM_IN: 6.95,
+  // Grid drawing area (inches), used only by the custom items-per-row layout
+  // (backend/services/templatePptService.js's generateCatalogueWithCustomGrid)
+  // - the default 4-per-row path clones the reference deck's literal shapes
+  // and never reads these. Measured directly from the reference deck's own
+  // picture/textbox y-positions (row 1 images start ~0.39in from the top,
+  // row 2 images start ~4.2in down, row 2's price line bottoms out ~7.04in),
+  // not the header-clearance guess this used to be - that guess left a tall
+  // blank gap at the top of every custom-grid slide.
+  GRID_TOP_IN: 0.38,
+  GRID_BOTTOM_IN: 7.15,
   GRID_LEFT_IN: 0.55,
   GRID_RIGHT_IN: 12.78,
+  // Vertical distance from one row's top to the next row's top. Kept
+  // separate from GRID_TOP_IN/GRID_BOTTOM_IN rather than derived as
+  // (BOTTOM - TOP) / GRID_ROWS, since row content (~2.9in) plus the gap
+  // before the next row (~0.9in) doesn't evenly divide the top-to-bottom
+  // span - GRID_BOTTOM_IN just marks where the footer/disclaimer sit.
+  GRID_ROW_PITCH_IN: 3.8,
 
   COLORS: {
     // Title-slide "master page" palette - overridable per-generation via the
